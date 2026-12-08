@@ -55,9 +55,15 @@
 
 #define err(fmt, ...) errexit(fmt, ##__VA_ARGS__)
 
+struct uffd_shmem_guard {
+	void *addr;
+	size_t len;
+};
+
 struct uffd_global_test_opts {
 	unsigned long nr_parallel, nr_pages, nr_pages_per_cpu, page_size;
 	char *area_src, *area_src_alias, *area_dst, *area_dst_alias, *area_remap;
+	struct uffd_shmem_guard src_guard, dst_guard;
 	int uffd, uffd_flags, finished, *pipefd, test_type;
 	bool map_shared;
 	bool test_uffdio_wp;

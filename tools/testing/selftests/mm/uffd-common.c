@@ -90,6 +90,7 @@ static int hugetlb_allocate_area(uffd_global_test_opts_t *gopts, void **alloc_ar
 	void *area_alias = NULL;
 	char **alloc_area_alias;
 	int mem_fd = uffd_mem_fd_create(size * 2, true);
+	int ret;
 
 	*alloc_area = mmap(NULL, size, PROT_READ | PROT_WRITE,
 			   (gopts->map_shared ? MAP_SHARED : MAP_PRIVATE) |
@@ -97,14 +98,14 @@ static int hugetlb_allocate_area(uffd_global_test_opts_t *gopts, void **alloc_ar
 			   mem_fd, offset);
 	if (*alloc_area == MAP_FAILED) {
 		*alloc_area = NULL;
-		return -errno;
+		goto close_err;
 	}
 
 	if (gopts->map_shared) {
 		area_alias = mmap(NULL, size, PROT_READ | PROT_WRITE,
 				  MAP_SHARED, mem_fd, offset);
 		if (area_alias == MAP_FAILED)
-			return -errno;
+			goto close_err;
 	}
 
 	if (is_src) {
@@ -117,6 +118,11 @@ static int hugetlb_allocate_area(uffd_global_test_opts_t *gopts, void **alloc_ar
 
 	close(mem_fd);
 	return 0;
+
+close_err:
+	ret = -errno;
+	close(mem_fd);
+	return ret;
 }
 
 static void hugetlb_alias_mapping(uffd_global_test_opts_t *gopts, __u64 *start,
@@ -136,54 +142,44 @@ static void shmem_release_pages(uffd_global_test_opts_t *gopts, char *rel_area)
 
 static int shmem_allocate_area(uffd_global_test_opts_t *gopts, void **alloc_area, bool is_src)
 {
-	void *area_alias = NULL;
+	struct uffd_shmem_guard *guard;
 	size_t bytes = gopts->nr_pages * gopts->page_size, hpage_size = read_pmd_pagesize();
 	unsigned long offset = is_src ? 0 : bytes;
-	char *p = NULL, *p_alias = NULL;
+	char *p, *p_alias;
 	int mem_fd = uffd_mem_fd_create(bytes * 2, false);
 	size_t region_size = bytes * 2 + hpage_size;
+	int ret;
 
-	void *reserve = mmap(NULL, region_size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS,
-			-1, 0);
-	if (reserve == MAP_FAILED) {
-		close(mem_fd);
-		return -errno;
+	p = mmap(NULL, region_size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	if (p == MAP_FAILED) {
+		ret = -errno;
+		goto close_fd;
 	}
 
-	p = reserve;
-	p_alias = p;
-	p_alias += bytes;
-	p_alias += hpage_size;  /* Prevent src/dst VMA merge */
-
-	*alloc_area = mmap(p, bytes, PROT_READ | PROT_WRITE, MAP_FIXED | MAP_SHARED,
-			   mem_fd, offset);
-	if (*alloc_area == MAP_FAILED) {
-		*alloc_area = NULL;
-		munmap(reserve, region_size);
-		close(mem_fd);
-		return -errno;
+	p_alias = p + bytes + hpage_size; /* Prevent src/dst VMA merge */
+	if (mmap(p, bytes, PROT_READ | PROT_WRITE, MAP_FIXED | MAP_SHARED,
+		 mem_fd, offset) == MAP_FAILED ||
+	    mmap(p_alias, bytes, PROT_READ | PROT_WRITE, MAP_FIXED | MAP_SHARED,
+		 mem_fd, offset) == MAP_FAILED) {
+		ret = -errno;
+		munmap(p, region_size);
+		goto close_fd;
 	}
-	if (*alloc_area != p)
-		err("mmap of memfd failed at %p", p);
 
-	area_alias = mmap(p_alias, bytes, PROT_READ | PROT_WRITE, MAP_FIXED | MAP_SHARED,
-			  mem_fd, offset);
-	if (area_alias == MAP_FAILED) {
-		*alloc_area = NULL;
-		munmap(reserve, region_size);
-		close(mem_fd);
-		return -errno;
-	}
-	if (area_alias != p_alias)
-		err("mmap of anonymous memory failed at %p", p_alias);
+	*alloc_area = p;
+	guard = is_src ? &gopts->src_guard : &gopts->dst_guard;
+	guard->addr = p + bytes;
+	guard->len = hpage_size;
 
 	if (is_src)
-		gopts->area_src_alias = area_alias;
+		gopts->area_src_alias = p_alias;
 	else
-		gopts->area_dst_alias = area_alias;
+		gopts->area_dst_alias = p_alias;
 
+	ret = 0;
+close_fd:
 	close(mem_fd);
-	return 0;
+	return ret;
 }
 
 static void shmem_alias_mapping(uffd_global_test_opts_t *gopts, __u64 *start,
@@ -286,6 +282,13 @@ static inline void munmap_area(uffd_global_test_opts_t *gopts, void **area)
 	*area = NULL;
 }
 
+static void munmap_guard(struct uffd_shmem_guard *guard)
+{
+	if (guard->len && munmap(guard->addr, guard->len))
+		err("munmap shmem guard");
+	guard->len = 0;
+}
+
 void uffd_test_ctx_clear(uffd_global_test_opts_t *gopts)
 {
 	size_t i;
@@ -315,6 +318,8 @@ void uffd_test_ctx_clear(uffd_global_test_opts_t *gopts)
 	munmap_area(gopts, (void **)&gopts->area_dst);
 	munmap_area(gopts, (void **)&gopts->area_dst_alias);
 	munmap_area(gopts, (void **)&gopts->area_remap);
+	munmap_guard(&gopts->src_guard);
+	munmap_guard(&gopts->dst_guard);
 }
 
 int uffd_test_ctx_init(uffd_global_test_opts_t *gopts, uint64_t features, const char **errmsg)
@@ -322,6 +327,7 @@ int uffd_test_ctx_init(uffd_global_test_opts_t *gopts, uint64_t features, const 
 	unsigned long nr, cpu;
 	int ret;
 
+	gopts->uffd = -1;
 	gopts->area_src_alias = NULL;
 	gopts->area_dst_alias = NULL;
 	gopts->area_remap = NULL;
@@ -333,24 +339,25 @@ int uffd_test_ctx_init(uffd_global_test_opts_t *gopts, uint64_t features, const 
 	}
 
 	ret = uffd_test_ops->allocate_area(gopts, (void **) &gopts->area_src, true);
-	ret |= uffd_test_ops->allocate_area(gopts, (void **) &gopts->area_dst, false);
+	if (!ret)
+		ret = uffd_test_ops->allocate_area(gopts, (void **)&gopts->area_dst, false);
 	if (ret) {
 		if (errmsg)
 			*errmsg = "memory allocation failed";
-		return ret;
+		goto out_clear;
 	}
 
 	if (uffd_test_case_ops && uffd_test_case_ops->post_alloc) {
 		ret = uffd_test_case_ops->post_alloc(gopts, errmsg);
 		if (ret)
-			return ret;
+			goto out_clear;
 	}
 
 	ret = userfaultfd_open(gopts, &features);
 	if (ret) {
 		if (errmsg)
 			*errmsg = "possible lack of privilege";
-		return ret;
+		goto out_clear;
 	}
 
 	gopts->count_verify = malloc(gopts->nr_pages * sizeof(unsigned long long));
@@ -399,6 +406,10 @@ int uffd_test_ctx_init(uffd_global_test_opts_t *gopts, uint64_t features, const 
 			err("pipe");
 
 	return 0;
+
+out_clear:
+	uffd_test_ctx_clear(gopts);
+	return ret;
 }
 
 void wp_range(int ufd, __u64 start, __u64 len, bool wp)

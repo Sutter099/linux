@@ -372,6 +372,7 @@ static void uffd_wp_unpopulated_test(uffd_global_test_opts_t *gopts, uffd_test_a
 	if (madvise(gopts->area_dst, gopts->page_size, MADV_DONTNEED))
 		err("madvise(MADV_DONTNEED) failed");
 
+	close(pagemap_fd);
 	uffd_test_pass();
 }
 
@@ -2112,6 +2113,7 @@ static thread_state thread_state_get(pid_t tid)
 {
 	const char *header = "State:\t";
 	char tmp[256], *p, c;
+	thread_state state = THR_STATE_UNKNOWN;
 	FILE *fp;
 
 	snprintf(tmp, sizeof(tmp), "/proc/%d/status", tid);
@@ -2125,12 +2127,14 @@ static thread_state thread_state_get(pid_t tid)
 		if (p) {
 			/* For example, "State:\tD (disk sleep)" */
 			c = *(p + strlen(header));
-			return c == 'D' ?
-			    THR_STATE_UNINTERRUPTIBLE : THR_STATE_UNKNOWN;
+			if (c == 'D')
+				state = THR_STATE_UNINTERRUPTIBLE;
+			break;
 		}
 	}
 
-	return THR_STATE_UNKNOWN;
+	fclose(fp);
+	return state;
 }
 
 static void thread_state_until(pid_t tid, thread_state state)
