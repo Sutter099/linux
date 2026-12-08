@@ -28,8 +28,6 @@ enum method {
 
 /* Global variables. */
 static const char *self;
-static int *shmaddr;
-static int shmid;
 
 /*
  * Show usage and exit.
@@ -43,29 +41,16 @@ static void exit_usage(void)
 	exit(EXIT_FAILURE);
 }
 
-void sig_handler(int signo)
+static void sig_handler(int signo)
 {
-	printf("Received %d.\n", signo);
-	if (signo == SIGINT) {
-		if (shmaddr) {
-			printf("Deleting the memory\n");
-			if (shmdt((const void *)shmaddr) != 0) {
-				perror("Detach failure");
-				shmctl(shmid, IPC_RMID, NULL);
-				exit(4);
-			}
-
-			shmctl(shmid, IPC_RMID, NULL);
-			printf("Done deleting the memory\n");
-		}
-	}
-	exit(2);
+	_exit(signo);
 }
 
 int main(int argc, char **argv)
 {
 	int fd = 0;
-	int key = 0;
+	sigset_t blocked, oldmask;
+	int shmid;
 	int *ptr = NULL;
 	int c = 0;
 	size_t size = 0;
@@ -200,15 +185,17 @@ int main(int argc, char **argv)
 		break;
 	case SHM:
 		printf("Allocating using SHM.\n");
-		shmid = shmget(key, size,
+		/* Defer shutdown until the segment is marked for deletion. */
+		sigemptyset(&blocked);
+		sigaddset(&blocked, SIGINT);
+		sigaddset(&blocked, SIGTERM);
+		if (sigprocmask(SIG_BLOCK, &blocked, &oldmask))
+			err(1, "sigprocmask(SIG_BLOCK)");
+
+		shmid = shmget(IPC_PRIVATE, size,
 			       SHM_HUGETLB | IPC_CREAT | SHM_R | SHM_W);
-		if (shmid < 0) {
-			shmid = shmget(++key, size,
-				       SHM_HUGETLB | IPC_CREAT | SHM_R | SHM_W);
-			if (shmid < 0)
-				err(1, "shmget");
-		}
-		printf("shmid: 0x%x, shmget key:%d\n", shmid, key);
+		if (shmid < 0)
+			err(1, "shmget");
 
 		ptr = shmat(shmid, NULL, 0);
 		if (ptr == (int *)-1) {
@@ -216,8 +203,12 @@ int main(int argc, char **argv)
 			shmctl(shmid, IPC_RMID, NULL);
 			exit(2);
 		}
-		shmaddr = ptr;
-		printf("shmaddr: %p\n", shmaddr);
+		if (shmctl(shmid, IPC_RMID, NULL))
+			err(1, "shmctl(IPC_RMID)");
+		if (sigprocmask(SIG_SETMASK, &oldmask, NULL))
+			err(1, "sigprocmask(SIG_SETMASK)");
+		printf("shmid: 0x%x\n", shmid);
+		printf("shmaddr: %p\n", ptr);
 
 		break;
 	default:

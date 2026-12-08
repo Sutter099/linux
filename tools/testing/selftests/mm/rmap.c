@@ -175,10 +175,12 @@ FIXTURE_SETUP(migrate)
 	/* Prepare semaphore */
 	data->semid = semget(IPC_PRIVATE, 1, 0666 | IPC_CREAT);
 	ASSERT_NE(data->semid, -1);
-	ASSERT_NE(semctl(data->semid, 0, SETVAL, 0), -1);
+	ASSERT_NE(semctl(data->semid, 0, SETVAL, 0), -1)
+		semctl(data->semid, 0, IPC_RMID);
 
 	/* Prepare pipe */
-	ASSERT_NE(pipe(data->pipefd), -1);
+	ASSERT_NE(pipe(data->pipefd), -1)
+		semctl(data->semid, 0, IPC_RMID);
 
 	data->rand_seed = time(NULL);
 	srand(data->rand_seed);
