@@ -187,10 +187,13 @@ static void test_remote_access(int fd, const char *name,
 	pid = fork();
 	if (pid < 0) {
 		fail("fork failed: %s\n", strerror(errno));
+		close(pipefd[0]);
+		close(pipefd[1]);
 		return;
 	}
 
 	if (pid == 0) {
+		close(pipefd[1]);
 		func(fd, pipefd);
 		return;
 	}
@@ -198,6 +201,10 @@ static void test_remote_access(int fd, const char *name,
 	mem = mmap(NULL, page_size, prot, mode, fd, 0);
 	if (mem == MAP_FAILED) {
 		fail("Unable to mmap secret memory\n");
+		kill(pid, SIGKILL);
+		waitpid(pid, NULL, 0);
+		close(pipefd[0]);
+		close(pipefd[1]);
 		return;
 	}
 
@@ -205,10 +212,18 @@ static void test_remote_access(int fd, const char *name,
 
 	if (write(pipefd[1], &mem, sizeof(mem)) < 0) {
 		fail("pipe write: %s\n", strerror(errno));
+		kill(pid, SIGKILL);
+		waitpid(pid, NULL, 0);
+		munmap(mem, page_size);
+		close(pipefd[0]);
+		close(pipefd[1]);
 		return;
 	}
 
+	close(pipefd[0]);
+	close(pipefd[1]);
 	check_child_status(pid, name);
+	munmap(mem, page_size);
 }
 
 static void test_process_vm_read(int fd)
@@ -225,21 +240,28 @@ static int set_cap_limits(rlim_t max)
 {
 	struct rlimit new;
 	cap_t cap = cap_init();
+	int ret = 0;
+
+	if (!cap)
+		return -1;
 
 	new.rlim_cur = max;
 	new.rlim_max = max;
 	if (setrlimit(RLIMIT_MEMLOCK, &new)) {
 		perror("setrlimit() returns error");
-		return -1;
+		ret = -1;
+		goto out;
 	}
 
 	/* drop capabilities including CAP_IPC_LOCK */
 	if (cap_set_proc(cap)) {
 		perror("cap_set_proc() returns error");
-		return -2;
+		ret = -2;
 	}
 
-	return 0;
+out:
+	cap_free(cap);
+	return ret;
 }
 
 static void prepare(void)

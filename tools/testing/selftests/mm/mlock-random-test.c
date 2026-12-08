@@ -28,21 +28,28 @@ int set_cap_limits(rlim_t max)
 {
 	struct rlimit new;
 	cap_t cap = cap_init();
+	int ret = 0;
+
+	if (!cap)
+		return -1;
 
 	new.rlim_cur = max;
 	new.rlim_max = max;
 	if (setrlimit(RLIMIT_MEMLOCK, &new)) {
 		ksft_perror("setrlimit() returns error\n");
-		return -1;
+		ret = -1;
+		goto out;
 	}
 
 	/* drop capabilities including CAP_IPC_LOCK */
 	if (cap_set_proc(cap)) {
 		ksft_perror("cap_set_proc() returns error\n");
-		return -1;
+		ret = -1;
 	}
 
-	return 0;
+out:
+	cap_free(cap);
+	return ret;
 }
 
 int get_proc_locked_vm_size(void)
