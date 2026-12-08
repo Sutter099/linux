@@ -1300,12 +1300,13 @@ static void madvise_retracted_page_tables(struct collapse_context *c,
 	if (wait_for_scan("Collapse and leave PMD cleared", p, size, nr_hpages,
 			  hpage_pmd_order, ops)) {
 		fail("Timeout");
-		return;
+		goto out;
 	}
 	success("OK");
 	c->collapse("Install huge PMD from page cache", p, nr_hpages, ops,
 		    true);
 	validate_memory(p, 0, size);
+out:
 	ops->cleanup_area(p, size);
 	ksft_test_result_report(exit_status, "%s\n", __func__);
 }

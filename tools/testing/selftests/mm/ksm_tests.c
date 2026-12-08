@@ -481,6 +481,10 @@ static int check_ksm_numa_merge(int merge_type, int mapping, int prot, int timeo
 	numa2_map_ptr = numa_alloc_onnode(page_size, second_node);
 	if (!numa1_map_ptr || !numa2_map_ptr) {
 		ksft_perror("numa_alloc_onnode");
+		if (numa1_map_ptr)
+			numa_free(numa1_map_ptr, page_size);
+		if (numa2_map_ptr)
+			numa_free(numa2_map_ptr, page_size);
 		return KSFT_FAIL;
 	}
 
@@ -552,6 +556,7 @@ static int ksm_merge_hugepages_time(int merge_type, int mapping, int prot,
 		else
 			n_huge_pages++;
 	}
+	close(pagemap_fd);
 	ksft_print_msg("Number of normal pages:    %d\n", n_normal_pages);
 	ksft_print_msg("Number of huge pages:    %d\n", n_huge_pages);
 
@@ -686,13 +691,13 @@ static int ksm_cow_time(int merge_type, int mapping, int prot, int timeout, size
 
 	if (clock_gettime(CLOCK_MONOTONIC_RAW, &start_time)) {
 		ksft_perror("clock_gettime");
-		return KSFT_FAIL;
+		goto err_out;
 	}
 	for (size_t i = 0; i < page_count - 1; i = i + 2)
 		memset(map_ptr + page_size * i, '-', 1);
 	if (clock_gettime(CLOCK_MONOTONIC_RAW, &end_time)) {
 		ksft_perror("clock_gettime");
-		return KSFT_FAIL;
+		goto err_out;
 	}
 
 	cow_time_ns = (end_time.tv_sec - start_time.tv_sec) * NSEC_PER_SEC +

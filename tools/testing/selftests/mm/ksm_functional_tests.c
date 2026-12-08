@@ -497,15 +497,20 @@ static void test_prctl_fork(void)
 
 static int start_ksmd_and_set_frequency(char *pages_to_scan, char *sleep_ms)
 {
-	int ksm_fd;
+	int ksm_fd, err = 0;
 	size_t len;
+	ssize_t ret;
 
 	ksm_fd = open("/sys/kernel/mm/ksm/run", O_RDWR);
 	if (ksm_fd < 0)
 		return -errno;
 
-	if (write(ksm_fd, "1", 1) != 1)
-		return -errno;
+	ret = write(ksm_fd, "1", 1);
+	if (ret != 1)
+		err = ret < 0 ? -errno : -EIO;
+	close(ksm_fd);
+	if (err)
+		return err;
 
 	len = strlen(pages_to_scan);
 	if (write(pages_to_scan_fd, pages_to_scan, len) != len)
@@ -520,14 +525,19 @@ static int start_ksmd_and_set_frequency(char *pages_to_scan, char *sleep_ms)
 
 static int stop_ksmd_and_restore_frequency(void)
 {
-	int ksm_fd;
+	int ksm_fd, err = 0;
+	ssize_t ret;
 
 	ksm_fd = open("/sys/kernel/mm/ksm/run", O_RDWR);
 	if (ksm_fd < 0)
 		return -errno;
 
-	if (write(ksm_fd, "2", 1) != 1)
-		return -errno;
+	ret = write(ksm_fd, "2", 1);
+	if (ret != 1)
+		err = ret < 0 ? -errno : -EIO;
+	close(ksm_fd);
+	if (err)
+		return err;
 
 	if (write(pages_to_scan_fd, "100", 3) != 3)
 		return -1;

@@ -1279,7 +1279,6 @@ void *unmap_buffer(void *p)
 	/* Delay for a bit and then unmap buffer while it is being read. */
 	hmm_nanosleep(hmm_random() % 32000);
 	munmap(buffer->ptr + buffer->size / 2, buffer->size / 2);
-	buffer->ptr = NULL;
 
 	return NULL;
 }
