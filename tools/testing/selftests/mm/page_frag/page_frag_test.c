@@ -142,14 +142,17 @@ static int __init page_frag_test_init(void)
 
 	tsk_push = kthread_create_on_cpu(page_frag_push_thread, &ptr_ring,
 					 test_push_cpu, "page_frag_push");
-	if (IS_ERR(tsk_push))
-		return PTR_ERR(tsk_push);
+	if (IS_ERR(tsk_push)) {
+		ret = PTR_ERR(tsk_push);
+		goto out_ring;
+	}
 
 	tsk_pop = kthread_create_on_cpu(page_frag_pop_thread, &ptr_ring,
 					test_pop_cpu, "page_frag_pop");
 	if (IS_ERR(tsk_pop)) {
 		kthread_stop(tsk_push);
-		return PTR_ERR(tsk_pop);
+		ret = PTR_ERR(tsk_pop);
+		goto out_ring;
 	}
 
 	start = ktime_get();
@@ -182,10 +185,14 @@ static int __init page_frag_test_init(void)
 		test_align ? "aligned" : "non-aligned", duration);
 
 out:
-	ptr_ring_cleanup(&ptr_ring, NULL);
+	ptr_ring_cleanup(&ptr_ring, page_frag_free);
 	page_frag_cache_drain(&test_nc);
 
 	return -EAGAIN;
+
+out_ring:
+	ptr_ring_cleanup(&ptr_ring, NULL);
+	return ret;
 }
 
 static void __exit page_frag_test_exit(void)
