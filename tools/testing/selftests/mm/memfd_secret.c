@@ -225,21 +225,28 @@ static int set_cap_limits(rlim_t max)
 {
 	struct rlimit new;
 	cap_t cap = cap_init();
+	int ret = 0;
+
+	if (!cap)
+		return -1;
 
 	new.rlim_cur = max;
 	new.rlim_max = max;
 	if (setrlimit(RLIMIT_MEMLOCK, &new)) {
 		perror("setrlimit() returns error");
-		return -1;
+		ret = -1;
+		goto out;
 	}
 
 	/* drop capabilities including CAP_IPC_LOCK */
 	if (cap_set_proc(cap)) {
 		perror("cap_set_proc() returns error");
-		return -2;
+		ret = -2;
 	}
 
-	return 0;
+out:
+	cap_free(cap);
+	return ret;
 }
 
 static void prepare(void)
