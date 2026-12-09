@@ -7,18 +7,31 @@
 OUTPUT_H_FILE=local_config.h_gen
 OUTPUT_MKFILE=local_config.mk
 
-tmpname=$(mktemp)
-tmpfile_c=${tmpname}.c
-tmpfile_o=${tmpname}.o
+tmpdir=
+cleanup()
+{
+    trap '' HUP INT TERM
+    if [ -n "$tmpdir" ]; then
+        rm -rf -- "$tmpdir"
+    fi
+}
+trap cleanup 0
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+tmpdir=$(mktemp -d) || exit 1
+tmpfile_c=$tmpdir/probe.c
+tmpfile_o=$tmpdir/probe.o
 
 # liburing
-echo "#include <sys/types.h>"        > $tmpfile_c
-echo "#include <liburing.h>"        >> $tmpfile_c
-echo "int func(void) { return 0; }" >> $tmpfile_c
+echo "#include <sys/types.h>"        > "$tmpfile_c"
+echo "#include <liburing.h>"        >> "$tmpfile_c"
+echo "int func(void) { return 0; }" >> "$tmpfile_c"
 
-$CC $CFLAGS -c $tmpfile_c -o $tmpfile_o >/dev/null 2>&1
+$CC $CFLAGS -c "$tmpfile_c" -o "$tmpfile_o" >/dev/null 2>&1
 
-if [ -f $tmpfile_o ]; then
+if [ -f "$tmpfile_o" ]; then
     echo "#define LOCAL_CONFIG_HAVE_LIBURING 1"  > $OUTPUT_H_FILE
     echo "IOURING_EXTRA_LIBS = -luring"          > $OUTPUT_MKFILE
 else
@@ -26,5 +39,3 @@ else
     echo "# No liburing support found, so:"      > $OUTPUT_MKFILE
     echo "IOURING_EXTRA_LIBS = "                >> $OUTPUT_MKFILE
 fi
-
-rm ${tmpname}.*
