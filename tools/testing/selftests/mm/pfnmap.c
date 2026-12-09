@@ -98,6 +98,7 @@ static int find_ram_target(off_t *offset,
 			return 0;
 		}
 	}
+	fclose(file);
 	return -ENOENT;
 }
 
