@@ -90,14 +90,17 @@ void test_shmget(unsigned long size, unsigned flags)
 		ksft_exit_fail_msg("shmget: %s\n", strerror(errno));
 	}
 
+	map = shmat(id, NULL, 0600);
+	if (map == MAP_FAILED) {
+		ksft_perror("shmat");
+		shmctl(id, IPC_RMID, NULL);
+		ksft_exit_fail();
+	}
+	if (shmctl(id, IPC_RMID, NULL))
+		ksft_exit_fail_perror("shmctl(IPC_RMID)");
+
 	if (shmctl(id, SHM_INFO, (void *)&i) < 0)
 		ksft_exit_fail_msg("shmctl: %s\n", strerror(errno));
-
-	map = shmat(id, NULL, 0600);
-	if (map == MAP_FAILED)
-		ksft_exit_fail_msg("shmat: %s\n", strerror(errno));
-
-	shmctl(id, IPC_RMID, NULL);
 
 	memset(map, 0xff, size*NUM_PAGES);
 	if (size != getpagesize())

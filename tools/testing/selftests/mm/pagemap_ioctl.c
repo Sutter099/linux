@@ -160,20 +160,24 @@ static int wp_addr_range(void *addr, size_t size)
 	return 0;
 }
 
-static void *gethugetlb_mem(size_t size, int *shmid)
+static void *gethugetlb_mem(size_t size, bool use_shm)
 {
 	char *mem;
 
-	if (shmid) {
-		*shmid = shmget(2, size, SHM_HUGETLB | IPC_CREAT | SHM_R | SHM_W);
-		if (*shmid < 0)
+	if (use_shm) {
+		int shmid;
+
+		shmid = shmget(IPC_PRIVATE, size, SHM_HUGETLB | IPC_CREAT | SHM_R | SHM_W);
+		if (shmid < 0)
 			return NULL;
 
-		mem = shmat(*shmid, 0, 0);
+		mem = shmat(shmid, 0, 0);
 		if (mem == (char *)-1) {
-			shmctl(*shmid, IPC_RMID, NULL);
+			shmctl(shmid, IPC_RMID, NULL);
 			ksft_exit_fail_msg("Shared memory attach failure\n");
 		}
+		if (shmctl(shmid, IPC_RMID, NULL))
+			ksft_exit_fail_perror("shmctl(IPC_RMID)");
 	} else {
 		mem = mmap(NULL, size, PROT_READ | PROT_WRITE,
 			   MAP_ANONYMOUS | MAP_HUGETLB | MAP_PRIVATE, -1, 0);
@@ -797,8 +801,10 @@ static void *gethugepage(size_t map_size)
 		ksft_exit_fail_msg("memalign failed %d %s\n", errno, strerror(errno));
 
 	ret = madvise(map, map_size, MADV_HUGEPAGE);
-	if (ret)
+	if (ret) {
+		free(map);
 		return NULL;
+	}
 
 	memset(map, 0, map_size);
 
@@ -1643,7 +1649,7 @@ static void zeropfn_tests(void)
 
 int main(int __attribute__((unused)) argc, char *argv[])
 {
-	int shmid, fd, ret;
+	int fd, ret;
 	size_t mem_size, buf_size, i;
 	char *mem, *map, *fmem;
 	struct stat sbuf;
@@ -1710,7 +1716,7 @@ int main(int __attribute__((unused)) argc, char *argv[])
 
 	/* 5. SHM Hugetlb page testing */
 	mem_size = default_huge_page_size();
-	mem = gethugetlb_mem(mem_size, &shmid);
+	mem = gethugetlb_mem(mem_size, true);
 	if (mem) {
 		wp_init(mem, mem_size);
 		wp_addr_range(mem, mem_size);
@@ -1718,13 +1724,13 @@ int main(int __attribute__((unused)) argc, char *argv[])
 		base_tests("Hugetlb shmem testing:", mem, mem_size, 0);
 
 		wp_free(mem, mem_size);
-		shmctl(shmid, IPC_RMID, NULL);
+		shmdt(mem);
 	} else {
 		base_tests("Hugetlb shmem testing:", NULL, 0, 1);
 	}
 
 	/* 6. Hugetlb page testing */
-	mem = gethugetlb_mem(mem_size, NULL);
+	mem = gethugetlb_mem(mem_size, false);
 	if (mem) {
 		wp_init(mem, mem_size);
 		wp_addr_range(mem, mem_size);
@@ -1732,6 +1738,7 @@ int main(int __attribute__((unused)) argc, char *argv[])
 		base_tests("Hugetlb mem testing:", mem, mem_size, 0);
 
 		wp_free(mem, mem_size);
+		munmap(mem, mem_size);
 	} else {
 		base_tests("Hugetlb mem testing:", NULL, 0, 1);
 	}
@@ -1749,7 +1756,7 @@ int main(int __attribute__((unused)) argc, char *argv[])
 		base_tests("Hugetlb shmem testing:", mem, mem_size, 0);
 
 		wp_free(mem, mem_size);
-		shmctl(shmid, IPC_RMID, NULL);
+		munmap(mem, mem_size);
 	} else {
 		base_tests("Hugetlb shmem testing:", NULL, 0, 1);
 	}

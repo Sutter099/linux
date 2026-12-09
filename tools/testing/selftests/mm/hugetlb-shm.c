@@ -60,11 +60,9 @@ int main(void)
 
 	prepare();
 
-	shmid = shmget(2, LENGTH, SHM_HUGETLB | IPC_CREAT | SHM_R | SHM_W);
+	shmid = shmget(IPC_PRIVATE, LENGTH, SHM_HUGETLB | IPC_CREAT | SHM_R | SHM_W);
 	if (shmid < 0)
 		ksft_exit_fail_perror("shmget");
-
-	ksft_print_msg("shmid: 0x%x\n", shmid);
 
 	shmaddr = shmat(shmid, NULL, 0);
 	if (shmaddr == (char *)-1) {
@@ -72,6 +70,9 @@ int main(void)
 		shmctl(shmid, IPC_RMID, NULL);
 		ksft_exit_fail();
 	}
+	if (shmctl(shmid, IPC_RMID, NULL))
+		ksft_exit_fail_perror("shmctl(IPC_RMID)");
+	ksft_print_msg("shmid: 0x%x\n", shmid);
 	ksft_print_msg("shmaddr: %p\n", shmaddr);
 
 	ksft_print_msg("Starting the writes:\n");
@@ -84,13 +85,8 @@ int main(void)
 			ksft_exit_fail_msg("Data mismatch at index %lu\n", i);
 	ksft_print_msg("Done.\n");
 
-	if (shmdt((const void *)shmaddr) != 0) {
-		ksft_perror("Detach failure");
-		shmctl(shmid, IPC_RMID, NULL);
-		ksft_exit_fail();
-	}
-
-	shmctl(shmid, IPC_RMID, NULL);
+	if (shmdt(shmaddr))
+		ksft_exit_fail_perror("Detach failure");
 
 	ksft_test_result_pass("hugepage using SysV shmget/shmat\n");
 	ksft_finished();
