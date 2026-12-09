@@ -425,7 +425,7 @@ static void mremap_move_multiple_vmas(unsigned int pattern_seed,
 	if (tgt_ptr == MAP_FAILED) {
 		perror("mmap");
 		success = false;
-		goto out;
+		goto out_unmap_src;
 	}
 	if (munmap(tgt_ptr, 2 * size)) {
 		perror("munmap");
@@ -512,6 +512,7 @@ static void mremap_move_multiple_vmas(unsigned int pattern_seed,
 out_unmap:
 	if (munmap(tgt_ptr, 2 * size))
 		perror("munmap tgt");
+out_unmap_src:
 	if (munmap(ptr, size))
 		perror("munmap src");
 
@@ -547,7 +548,7 @@ static void mremap_shrink_multiple_vmas(unsigned long page_size,
 	if (tgt_ptr == MAP_FAILED) {
 		perror("mmap");
 		success = false;
-		goto out;
+		goto out_unmap_src;
 	}
 	if (munmap(tgt_ptr, size)) {
 		perror("munmap");
@@ -592,6 +593,7 @@ static void mremap_shrink_multiple_vmas(unsigned long page_size,
 out_unmap:
 	if (munmap(tgt_ptr, size))
 		perror("munmap tgt");
+out_unmap_src:
 	if (munmap(ptr, size))
 		perror("munmap src");
 out:
@@ -630,7 +632,7 @@ static void mremap_move_multiple_vmas_split(unsigned int pattern_seed,
 	if (tgt_ptr == MAP_FAILED) {
 		perror("mmap");
 		success = false;
-		goto out;
+		goto out_unmap_src;
 	}
 	if (munmap(tgt_ptr, size)) {
 		perror("munmap");
@@ -715,6 +717,7 @@ static void mremap_move_multiple_vmas_split(unsigned int pattern_seed,
 out_unmap:
 	if (munmap(tgt_ptr, size))
 		perror("munmap tgt");
+out_unmap_src:
 	if (munmap(ptr, size))
 		perror("munmap src");
 out:
@@ -770,7 +773,7 @@ static void mremap_move_multi_invalid_vmas(FILE *maps_fp,
 	if (tgt_ptr == MAP_FAILED) {
 		perror("mmap");
 		success = false;
-		goto out_close_uffd;
+		goto out_unmap_src;
 	}
 	if (munmap(tgt_ptr, size)) {
 		perror("munmap");
@@ -950,6 +953,7 @@ static void mremap_move_multi_invalid_vmas(FILE *maps_fp,
 out_unmap:
 	if (munmap(tgt_ptr, size))
 		perror("munmap tgt");
+out_unmap_src:
 	if (munmap(ptr, size))
 		perror("munmap src");
 out_close_uffd:
