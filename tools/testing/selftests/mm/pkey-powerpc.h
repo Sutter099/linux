@@ -131,6 +131,7 @@ static inline void *malloc_pkey_with_mprotect_subpage(long size, int prot, u16 p
 	ret = syscall(__NR_subpage_prot, ptr, size, NULL);
 	if (ret) {
 		perror("subpage_perm");
+		munmap(ptr, size);
 		return PTR_ERR_ENOTSUP;
 	}
 
