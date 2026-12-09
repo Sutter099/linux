@@ -44,12 +44,12 @@ uint64_t features;
 #define BOUNCE_VERIFY		(1<<2)
 #define BOUNCE_POLL		(1<<3)
 static int bounces;
-/* defined globally for this particular test as the sigalrm handler
- * depends on test_uffdio_*_eexist.
- * XXX: define gopts in main() when we figure out a way to deal with
- * test_uffdio_*_eexist.
- */
-static uffd_global_test_opts_t *gopts;
+/* The alarm handler exercises the EEXIST path on this context. */
+static uffd_global_test_opts_t stress_opts = {
+	.uffd = -1,
+	.test_uffdio_wp = true,
+	.test_uffdio_copy_eexist = true,
+};
 
 /* exercise the test_uffdio_*_eexist every ALARM_INTERVAL_SECS */
 #define ALARM_INTERVAL_SECS 10
@@ -432,25 +432,21 @@ static void parse_test_type_arg(uffd_global_test_opts_t *gopts, const char *raw_
 
 	if (gopts->test_type != TEST_ANON && !(features & UFFD_FEATURE_WP_HUGETLBFS_SHMEM))
 		gopts->test_uffdio_wp = false;
-
-	close(gopts->uffd);
-	gopts->uffd = -1;
 }
 
 static void sigalrm(int sig)
 {
 	if (sig != SIGALRM)
 		abort();
-	gopts->test_uffdio_copy_eexist = true;
+	stress_opts.test_uffdio_copy_eexist = true;
 	alarm(ALARM_INTERVAL_SECS);
 }
 
 int main(int argc, char **argv)
 {
+	uffd_global_test_opts_t *gopts = &stress_opts;
 	unsigned long nr_cpus;
 	size_t bytes;
-
-	gopts = (uffd_global_test_opts_t *) malloc(sizeof(uffd_global_test_opts_t));
 
 	if (argc < 4)
 		usage();
