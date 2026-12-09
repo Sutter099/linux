@@ -481,6 +481,10 @@ static int check_ksm_numa_merge(int merge_type, int mapping, int prot, int timeo
 	numa2_map_ptr = numa_alloc_onnode(page_size, second_node);
 	if (!numa1_map_ptr || !numa2_map_ptr) {
 		ksft_perror("numa_alloc_onnode");
+		if (numa1_map_ptr)
+			numa_free(numa1_map_ptr, page_size);
+		if (numa2_map_ptr)
+			numa_free(numa2_map_ptr, page_size);
 		return KSFT_FAIL;
 	}
 
