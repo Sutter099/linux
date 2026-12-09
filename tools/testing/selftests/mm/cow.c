@@ -1712,7 +1712,7 @@ static void run_with_tmpfile(non_anon_test_fn fn, const char *desc)
 	if (fd < 0) {
 		ksft_perror("fileno() failed");
 		log_test_result(KSFT_SKIP);
-		return;
+		goto close;
 	}
 
 	/* File consists of a single page filled with zeroes. */
