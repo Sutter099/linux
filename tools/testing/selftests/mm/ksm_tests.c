@@ -690,13 +690,13 @@ static int ksm_cow_time(int merge_type, int mapping, int prot, int timeout, size
 
 	if (clock_gettime(CLOCK_MONOTONIC_RAW, &start_time)) {
 		ksft_perror("clock_gettime");
-		return KSFT_FAIL;
+		goto err_out;
 	}
 	for (size_t i = 0; i < page_count - 1; i = i + 2)
 		memset(map_ptr + page_size * i, '-', 1);
 	if (clock_gettime(CLOCK_MONOTONIC_RAW, &end_time)) {
 		ksft_perror("clock_gettime");
-		return KSFT_FAIL;
+		goto err_out;
 	}
 
 	cow_time_ns = (end_time.tv_sec - start_time.tv_sec) * NSEC_PER_SEC +
