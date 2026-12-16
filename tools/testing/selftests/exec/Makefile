@@ -8,10 +8,9 @@ LDLIBS += -lcap
 ALIGNS := 0x1000 0x200000 0x1000000
 ALIGN_PIES        := $(patsubst %,load_address.%,$(ALIGNS))
 ALIGN_STATIC_PIES := $(patsubst %,load_address.static.%,$(ALIGNS))
-ALIGNMENT_TESTS   := $(ALIGN_PIES) $(ALIGN_STATIC_PIES)
 
 TEST_PROGS := binfmt_script.py check-exec-tests.sh
-TEST_GEN_PROGS := execveat non-regular $(ALIGNMENT_TESTS)
+TEST_GEN_PROGS := execveat non-regular $(ALIGN_PIES)
 TEST_GEN_PROGS_EXTENDED := false inc set-exec script-exec.inc script-noexec.inc
 TEST_GEN_FILES := execveat.symlink execveat.denatured script subdir
 # Makefile is a run-time dependency, since it's accessed by the execveat test
@@ -76,6 +75,15 @@ EXTRA_CLEAN := $(OUTPUT)/subdir.moved $(OUTPUT)/execveat.moved $(OUTPUT)/xxxxx*	
 LOCAL_HDRS += binfmt_misc_common.h
 
 include ../lib.mk
+
+# Probe with the same compiler and flags as the static PIE build rules.
+CAN_BUILD_STATIC_PIE := $(shell echo 'int main(void) { return 0; }' | \
+	$(CC) $(CFLAGS) $(LDFLAGS) -fPIE -static-pie -x c - -o /dev/null \
+	>/dev/null 2>&1 && echo y)
+ifeq ($(CAN_BUILD_STATIC_PIE),y)
+TEST_GEN_PROGS += $(addprefix $(OUTPUT)/,$(ALIGN_STATIC_PIES))
+all: $(TEST_GEN_PROGS)
+endif
 
 CHECK_EXEC_SAMPLES := $(top_srcdir)/samples/check-exec
 
