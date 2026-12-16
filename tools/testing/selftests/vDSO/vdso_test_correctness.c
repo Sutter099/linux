@@ -7,6 +7,7 @@
 #define _GNU_SOURCE
 
 #include <stdio.h>
+#include <linux/types.h>
 #include <sys/time.h>
 #include <time.h>
 #include <stdlib.h>
@@ -55,7 +56,8 @@ typedef long (*vgtod_t)(struct timeval *tv, struct timezone *tz);
 
 vgtod_t vdso_gettimeofday;
 
-typedef time_t (*vtime_t)(__kernel_time_t *tloc);
+/* The raw vDSO and syscall ABI uses kernel time, not libc's time64 type. */
+typedef __kernel_old_time_t (*vtime_t)(__kernel_old_time_t *tloc);
 
 vtime_t vdso_time;
 
@@ -450,7 +452,7 @@ static void test_time(void)
 	printf("[RUN]\tTesting time...\n");
 
 	if (sys_time(&start) < 0) {
-		if (errno == -ENOSYS) {
+		if (errno == ENOSYS) {
 			printf("[SKIP]\tNo time() support\n");
 		} else {
 			printf("[FAIL]\tsys_time failed (%d)\n", errno);
@@ -463,8 +465,8 @@ static void test_time(void)
 	end = sys_time(NULL);
 
 	if (vdso_ret < 0 || end < 0) {
-		printf("[FAIL]\tvDSO returned %d, syscall errno=%d\n",
-		       (int)vdso_ret, errno);
+		printf("[FAIL]\tvDSO returned %lld, syscall errno=%d\n",
+		       (long long)vdso_ret, errno);
 		nerrs++;
 		return;
 	}
