@@ -5,7 +5,12 @@ include ../../../scripts/Makefile.arch
 include ../../../scripts/Makefile.include
 
 TEST_GEN_PROGS := runner
+KDIR ?= $(or $(O),$(KBUILD_OUTPUT),$(realpath ../../../..))
+override KDIR := $(abspath $(KDIR))
+export KDIR
+ifneq (,$(wildcard $(KDIR)/Module.symvers))
 TEST_GEN_MODS_DIR := test_modules
+endif
 
 # override lib.mk's default rules
 OVERRIDE_TARGETS := 1

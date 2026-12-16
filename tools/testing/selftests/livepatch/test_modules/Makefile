@@ -1,5 +1,7 @@
 TESTMODS_DIR := $(realpath $(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
-KDIR ?= /lib/modules/$(shell uname -r)/build
+KDIR ?= $(or $(O),$(KBUILD_OUTPUT),$(realpath $(TESTMODS_DIR)/../../../../..))
+override KDIR := $(abspath $(KDIR))
+export KDIR
 
 obj-m += test_klp_atomic_replace.o \
 	test_klp_callbacks_busy.o \
@@ -16,14 +18,16 @@ obj-m += test_klp_atomic_replace.o \
 	test_klp_state3.o \
 	test_klp_syscall.o
 
-# Ensure that KDIR exists, otherwise skip the compilation
+# Skip compilation unless the kernel build has generated its symbol versions.
 modules:
-ifneq ("$(wildcard $(KDIR))", "")
+ifneq ($(wildcard $(KDIR)/Module.symvers),)
+ifneq ($(shell grep -s '^CONFIG_LIVEPATCH=y$$' $(KDIR)/include/config/auto.conf),)
 	$(Q)$(MAKE) -C $(KDIR) modules KBUILD_EXTMOD=$(TESTMODS_DIR)
 endif
+endif
 
-# Ensure that KDIR exists, otherwise skip the clean target
+# A kernel Makefile is sufficient for cleaning external module artifacts.
 clean:
-ifneq ("$(wildcard $(KDIR))", "")
+ifneq ($(wildcard $(KDIR)/Makefile),)
 	$(Q)$(MAKE) -C $(KDIR) clean KBUILD_EXTMOD=$(TESTMODS_DIR)
 endif
