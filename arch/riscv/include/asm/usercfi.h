@@ -20,6 +20,12 @@ struct kernel_clone_args;
 extern unsigned long riscv_nousercfi;
 
 #ifdef CONFIG_RISCV_USER_CFI
+extern unsigned long riscv_fwft_shstk_failed;
+#else
+#define riscv_fwft_shstk_failed 0
+#endif
+
+#ifdef CONFIG_RISCV_USER_CFI
 struct cfi_state {
 	unsigned long ubcfi_en : 1; /* Enable for backward cfi. */
 	unsigned long ubcfi_locked : 1;

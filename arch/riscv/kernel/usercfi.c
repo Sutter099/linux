@@ -19,6 +19,7 @@
 #include <asm/usercfi.h>
 
 unsigned long riscv_nousercfi __read_mostly;
+unsigned long riscv_fwft_shstk_failed __read_mostly;
 
 #define SHSTK_ENTRY_SIZE sizeof(void *)
 

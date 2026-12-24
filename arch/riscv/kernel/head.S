@@ -213,8 +213,8 @@ secondary_start_sbi:
 	li a2, SBI_FWFT_SET_FLAG_LOCK
 	ecall
 	beqz a0, 1f
-	la a1, riscv_nousercfi
-	li a0, CMDLINE_DISABLE_RISCV_USERCFI_BCFI
+	la a1, riscv_fwft_shstk_failed
+	li a0, 1
 	REG_S a0, (a1)
 1:
 	ret
