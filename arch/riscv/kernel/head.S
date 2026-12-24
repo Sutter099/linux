@@ -167,17 +167,7 @@ secondary_start_sbi:
 #endif
 	call .Lsetup_trap_vector
 #if defined(CONFIG_RISCV_SBI) && defined(CONFIG_RISCV_USER_CFI)
-	li a7, SBI_EXT_FWFT
-	li a6, SBI_EXT_FWFT_SET
-	li a0, SBI_FWFT_SHADOW_STACK
-	li a1, 1 /* enable supervisor to access shadow stack access */
-	li a2, SBI_FWFT_SET_FLAG_LOCK
-	ecall
-	beqz a0, 1f
-	la a1, riscv_nousercfi
-	li a0, CMDLINE_DISABLE_RISCV_USERCFI_BCFI
-	REG_S a0, (a1)
-1:
+	call .Lenable_supervisor_shstk
 #endif
 	scs_load_current
 	call smp_callin
@@ -206,6 +196,29 @@ secondary_start_sbi:
 	 */
 	csrw CSR_SCRATCH, zero
 	ret
+
+#if defined(CONFIG_RISCV_SBI) && defined(CONFIG_RISCV_USER_CFI)
+.align 2
+.Lenable_supervisor_shstk:
+	/*
+	 * Enable S-mode shadow stack access via SBI FWFT. User-mode shadow
+	 * stack strictly requires S-mode shadow stack to be enabled first.
+	 * User-mode landing pads can be used independently of S-mode state,
+	 * so only shadow stack needs to be enabled here.
+	 */
+	li a7, SBI_EXT_FWFT
+	li a6, SBI_EXT_FWFT_SET
+	li a0, SBI_FWFT_SHADOW_STACK
+	li a1, 1 /* enable supervisor to access shadow stack access */
+	li a2, SBI_FWFT_SET_FLAG_LOCK
+	ecall
+	beqz a0, 1f
+	la a1, riscv_nousercfi
+	li a0, CMDLINE_DISABLE_RISCV_USERCFI_BCFI
+	REG_S a0, (a1)
+1:
+	ret
+#endif
 
 SYM_CODE_END(_start)
 
@@ -308,17 +321,7 @@ SYM_CODE_START(_start_kernel)
 	la sp, init_thread_union + THREAD_SIZE
 	addi sp, sp, -PT_SIZE_ON_STACK
 #if defined(CONFIG_RISCV_SBI) && defined(CONFIG_RISCV_USER_CFI)
-	li a7, SBI_EXT_FWFT
-	li a6, SBI_EXT_FWFT_SET
-	li a0, SBI_FWFT_SHADOW_STACK
-	li a1, 1 /* enable supervisor to access shadow stack access */
-	li a2, SBI_FWFT_SET_FLAG_LOCK
-	ecall
-	beqz a0, 1f
-	la a1, riscv_nousercfi
-	li a0, CMDLINE_DISABLE_RISCV_USERCFI_BCFI
-	REG_S a0, (a1)
-1:
+	call .Lenable_supervisor_shstk
 #endif
 	scs_load_current
 
